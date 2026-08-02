@@ -1,0 +1,45 @@
+{
+  "title": "FinBank - Reto 5 Evidence",
+  "uid": "finbank-reto5-evidence",
+  "schemaVersion": 39,
+  "refresh": "30s",
+  "time": {"from": "now-1h", "to": "now"},
+  "panels": [
+    {
+      "type": "text",
+      "title": "Tempo API - Traza distribuida completa (20 spans)",
+      "id": 1,
+      "gridPos": {"x": 0, "y": 0, "w": 24, "h": 18},
+      "options": {
+        "mode": "markdown",
+        "content": "**Trace ID:** `a942e1076d7b42bfb7baa5501e962a3b`  \n**Fuente:** respuesta real de `Tempo /api/traces/{traceId}` · **4 servicios · 20 spans**\n\n| # | Servicio | Span | ms | # | Servicio | Span | ms |\n|---:|---|---|---:|---:|---|---|---:|\n| 1 | gateway | http post | 141,13 | 11 | transfers-service | http post /transfers | 3749,29 |\n| 2 | gateway | HTTP POST | 116,66 | 12 | transfers-service | http post /transfers | 51,52 |\n| 3 | gateway | http post | 3782,61 | 13 | transfers-service | outbox publish transfer.completed | 34,36 |\n| 4 | gateway | HTTP POST | 3746,83 | 14 | transfers-service | outbox publish transfer.requested | 777,79 |\n| 5 | modular-bank-monolith | consume transfer requested | 415,90 | 15 | transfers-service | secured request | 39,30 |\n| 6 | modular-bank-monolith | outbox publish account.completed | 387,53 | 16 | transfers-service | secured request | 3667,64 |\n| 7 | notifications-service | consume transfer result | 1420,92 | 17 | transfers-service | filterchain after | 3,99 |\n| 8 | transfers-service | authorize request | 2,17 | 18 | transfers-service | filterchain after | 0,90 |\n| 9 | transfers-service | authorize request | 0,65 | 19 | transfers-service | filterchain before | 54,96 |\n| 10 | transfers-service | consume account result | 144,10 | 20 | transfers-service | filterchain before | 8,22 |"
+      }
+    },
+    {
+      "type": "logs",
+      "title": "Loki - Same Trace ID in every component",
+      "id": 2,
+      "gridPos": {"x": 0, "y": 18, "w": 24, "h": 12},
+      "datasource": {"type": "loki", "uid": "loki"},
+      "targets": [
+        {
+          "datasource": {"type": "loki", "uid": "loki"},
+          "editorMode": "code",
+          "expr": "{compose_service=~\"gateway|transfers-service|monolith|notifications-service\"} |= \"a942e1076d7b42bfb7baa5501e962a3b\" |~ \"Transfer request accepted|Account transfer processed|Transfer result applied|HTTP request completed|Transfer notification created\"",
+          "queryType": "range",
+          "refId": "A"
+        }
+      ],
+      "options": {
+        "dedupStrategy": "none",
+        "enableLogDetails": true,
+        "prettifyLogMessage": false,
+        "showCommonLabels": false,
+        "showLabels": false,
+        "showTime": true,
+        "sortOrder": "Ascending",
+        "wrapLogMessage": true
+      }
+    }
+  ]
+}

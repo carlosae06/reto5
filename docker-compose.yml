@@ -1,5 +1,5 @@
 services:
-  postgres:
+  monolith-db:
     image: postgres:16
     environment:
       POSTGRES_DB: modular_bank
@@ -11,9 +11,212 @@ services:
       test: ["CMD-SHELL", "pg_isready -U bank -d modular_bank"]
       interval: 5s
       timeout: 5s
-      retries: 5
+      retries: 12
     volumes:
-      - postgres_data:/var/lib/postgresql/data
+      - monolith_data:/var/lib/postgresql/data
+
+  notifications-db:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: notifications_db
+      POSTGRES_USER: notifications
+      POSTGRES_PASSWORD: notifications
+    ports:
+      - "5433:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U notifications -d notifications_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+    volumes:
+      - notifications_data:/var/lib/postgresql/data
+
+  transfers-db:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: transfers_db
+      POSTGRES_USER: transfers
+      POSTGRES_PASSWORD: transfers
+    ports:
+      - "5434:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U transfers -d transfers_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+    volumes:
+      - transfers_data:/var/lib/postgresql/data
+
+  kafka:
+    image: apache/kafka:3.7.0
+    hostname: kafka
+    ports:
+      - "9092:9092"
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:29093
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT,PLAINTEXT_HOST:PLAINTEXT
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+      KAFKA_LISTENERS: PLAINTEXT://0.0.0.0:29092,CONTROLLER://0.0.0.0:29093,PLAINTEXT_HOST://0.0.0.0:9092
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:29092,PLAINTEXT_HOST://localhost:9092
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      CLUSTER_ID: MkU3OEVBNTcwNTJENDM2Qk
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:29092 --list >/dev/null 2>&1"]
+      interval: 10s
+      timeout: 10s
+      retries: 12
+
+  monolith:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    environment:
+      SERVER_PORT: 8083
+      SPRING_DATASOURCE_URL: jdbc:postgresql://monolith-db:5432/modular_bank
+      DB_USER: bank
+      DB_PASSWORD: bank
+      KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      MESSAGING_ENABLED: "true"
+      NOTIFICATIONS_MODE: remote
+      NOTIFICATIONS_URL: http://notifications-service:8081
+      INTERNAL_SERVICE_KEY: ${INTERNAL_SERVICE_KEY:-local-development-service-key}
+      JWT_SECRET: ${JWT_SECRET:-modular-bank-dev-secret-change-in-production-256bit}
+      OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: http://otel-collector:4318/v1/traces
+    ports:
+      - "8083:8083"
+    depends_on:
+      monolith-db:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+      notifications-service:
+        condition: service_started
+
+  notifications-service:
+    build:
+      context: notifications-service
+    environment:
+      DB_URL: jdbc:postgresql://notifications-db:5432/notifications_db
+      DB_USER: notifications
+      DB_PASSWORD: notifications
+      KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      INTERNAL_SERVICE_KEY: ${INTERNAL_SERVICE_KEY:-local-development-service-key}
+      JWT_SECRET: ${JWT_SECRET:-modular-bank-dev-secret-change-in-production-256bit}
+      OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: http://otel-collector:4318/v1/traces
+    ports:
+      - "8081:8081"
+    depends_on:
+      notifications-db:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+
+  transfers-service:
+    build:
+      context: transfers-service
+    environment:
+      DB_URL: jdbc:postgresql://transfers-db:5432/transfers_db
+      DB_USER: transfers
+      DB_PASSWORD: transfers
+      KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      JWT_SECRET: ${JWT_SECRET:-modular-bank-dev-secret-change-in-production-256bit}
+      OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: http://otel-collector:4318/v1/traces
+    ports:
+      - "8082:8082"
+    depends_on:
+      transfers-db:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+
+  gateway:
+    build:
+      context: gateway
+    environment:
+      MONOLITH_URL: http://monolith:8083
+      NOTIFICATIONS_URL: http://notifications-service:8081
+      TRANSFERS_URL: http://transfers-service:8082
+      OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: http://otel-collector:4318/v1/traces
+    ports:
+      - "8080:8080"
+    depends_on:
+      - monolith
+      - notifications-service
+      - transfers-service
+
+  kafka-exporter:
+    image: danielqsj/kafka-exporter:v1.7.0
+    command: ["--kafka.server=kafka:29092"]
+    depends_on:
+      kafka:
+        condition: service_healthy
+
+  otel-collector:
+    image: otel/opentelemetry-collector-contrib:0.103.0
+    command: ["--config=/etc/otelcol/config.yml"]
+    volumes:
+      - ./observability/otel-collector.yml:/etc/otelcol/config.yml:ro
+    ports:
+      - "4317:4317"
+      - "4318:4318"
+    depends_on:
+      - tempo
+
+  tempo:
+    image: grafana/tempo:2.5.0
+    command: ["-config.file=/etc/tempo.yml"]
+    volumes:
+      - ./observability/tempo.yml:/etc/tempo.yml:ro
+    ports:
+      - "3200:3200"
+
+  prometheus:
+    image: prom/prometheus:v2.55.1
+    command: ["--config.file=/etc/prometheus/prometheus.yml"]
+    volumes:
+      - ./observability/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    ports:
+      - "9090:9090"
+
+  loki:
+    image: grafana/loki:3.3.0
+    command: ["-config.file=/etc/loki/local-config.yaml"]
+
+  promtail:
+    image: grafana/promtail:3.3.0
+    command: ["-config.file=/etc/promtail/config.yml"]
+    volumes:
+      - ./observability/promtail.yml:/etc/promtail/config.yml:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - /var/lib/docker/containers:/var/lib/docker/containers:ro
+    depends_on:
+      - loki
+
+  grafana:
+    image: grafana/grafana:11.4.0
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: admin
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+    volumes:
+      - ./observability/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./observability/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    ports:
+      - "3000:3000"
+    depends_on:
+      - prometheus
+      - tempo
+      - loki
+      - promtail
 
 volumes:
-  postgres_data:
+  monolith_data:
+  notifications_data:
+  transfers_data:

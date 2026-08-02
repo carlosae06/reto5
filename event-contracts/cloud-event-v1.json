@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://finbank.local/schemas/cloud-event-v1.json",
+  "title": "FinBank CloudEvent envelope v1",
+  "type": "object",
+  "required": ["specversion", "id", "source", "type", "subject", "time", "datacontenttype", "correlationid", "data"],
+  "properties": {
+    "specversion": {"const": "1.0"},
+    "id": {"type": "string", "format": "uuid"},
+    "source": {"type": "string", "minLength": 1},
+    "type": {"type": "string", "pattern": "^com\\.finbank\\."},
+    "subject": {"type": "string", "pattern": "^transfer/"},
+    "time": {"type": "string", "format": "date-time"},
+    "datacontenttype": {"const": "application/json"},
+    "dataschema": {"type": "string"},
+    "traceparent": {"type": "string", "pattern": "^[0-9a-f]{2}-[0-9a-f]{32}-[0-9a-f]{16}-[0-9a-f]{2}$"},
+    "correlationid": {"type": "string", "format": "uuid"},
+    "causationid": {"type": "string", "format": "uuid"},
+    "data": {"type": "object"}
+  },
+  "additionalProperties": true
+}

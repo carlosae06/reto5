@@ -1,0 +1,4 @@
+*
+!Dockerfile
+!target/
+!target/modular-bank-java-*.jar

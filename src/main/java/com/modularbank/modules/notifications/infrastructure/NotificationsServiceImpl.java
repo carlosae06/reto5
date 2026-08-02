@@ -6,12 +6,14 @@ import com.modularbank.modules.notifications.domain.NotificationType;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
 @Service
 @RequiredArgsConstructor
+@ConditionalOnProperty(name = "notifications.mode", havingValue = "local", matchIfMissing = true)
 public class NotificationsServiceImpl implements NotificationsService {
 
     private final NotificationRepository notificationRepository;

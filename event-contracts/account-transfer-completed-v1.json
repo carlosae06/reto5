@@ -1,0 +1,12 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://finbank.local/schemas/account-transfer-completed-v1.json",
+  "allOf": [
+    {"$ref": "cloud-event-v1.json"},
+    {"properties": {"type": {"const": "com.finbank.account.transfer-completed.v1"}, "data": {
+      "type": "object", "required": ["transferId", "status", "targetUserId"],
+      "properties": {"transferId": {"type": "string", "format": "uuid"}, "status": {"const": "COMPLETED"}, "targetUserId": {"type": "string", "format": "uuid"}},
+      "additionalProperties": false
+    }}}
+  ]
+}

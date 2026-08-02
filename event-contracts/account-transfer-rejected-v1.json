@@ -1,0 +1,12 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://finbank.local/schemas/account-transfer-rejected-v1.json",
+  "allOf": [
+    {"$ref": "cloud-event-v1.json"},
+    {"properties": {"type": {"const": "com.finbank.account.transfer-rejected.v1"}, "data": {
+      "type": "object", "required": ["transferId", "status", "reason"],
+      "properties": {"transferId": {"type": "string", "format": "uuid"}, "status": {"const": "REJECTED"}, "targetUserId": {"type": "string", "format": "uuid"}, "reason": {"type": "string"}},
+      "additionalProperties": false
+    }}}
+  ]
+}

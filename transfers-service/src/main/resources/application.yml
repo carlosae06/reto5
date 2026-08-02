@@ -1,0 +1,51 @@
+server.port: 8082
+
+spring:
+  application.name: transfers-service
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5434/transfers_db}
+    username: ${DB_USER:transfers}
+    password: ${DB_PASSWORD:transfers}
+  jpa:
+    hibernate.ddl-auto: validate
+    open-in-view: false
+  flyway.enabled: true
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    producer:
+      acks: all
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer
+      properties:
+        enable.idempotence: true
+    consumer:
+      group-id: transfers-service-v1
+      auto-offset-reset: earliest
+      enable-auto-commit: false
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+    listener:
+      ack-mode: record
+      observation-enabled: true
+    template:
+      observation-enabled: true
+
+jwt.secret: ${JWT_SECRET:modular-bank-dev-secret-change-in-production-256bit}
+
+topics:
+  transfer-requested: finbank.transfer.requested.v1
+  account-completed: finbank.account.transfer-completed.v1
+  account-rejected: finbank.account.transfer-rejected.v1
+  transfer-completed: finbank.transfer.completed.v1
+  transfer-failed: finbank.transfer.failed.v1
+
+outbox.poll-delay-ms: 500
+
+management:
+  endpoints.web.exposure.include: health,info,prometheus
+  endpoint.health.probes.enabled: true
+  metrics.distribution.percentiles-histogram.http.server.requests: true
+  tracing.sampling.probability: ${TRACING_SAMPLE_RATE:1.0}
+  otlp.tracing.endpoint: ${OTEL_EXPORTER_OTLP_TRACES_ENDPOINT:http://localhost:4318/v1/traces}
+
+logging.pattern.level: "%5p [${spring.application.name:},%X{traceId:-},%X{spanId:-}]"
